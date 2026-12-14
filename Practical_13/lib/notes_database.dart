@@ -5,7 +5,9 @@ import 'note.dart';
 
 abstract class NotesStore {
   Future<void> add(String text);
-  Future<List<Note>> all();
+  Future<List<Note>> all({String query = '', bool oldestFirst = false});
+  Future<void> update(int id, String text);
+  Future<void> delete(int id);
 }
 
 class NotesDatabase implements NotesStore {
@@ -37,10 +39,39 @@ class NotesDatabase implements NotesStore {
   }
 
   @override
-  Future<List<Note>> all() async {
+  Future<List<Note>> all({String query = '', bool oldestFirst = false}) async {
     final db = await database;
-    final rows = await db.query('notes', orderBy: 'created_at DESC, id DESC');
+    final escaped = query
+        .replaceAll('@', '@@')
+        .replaceAll('%', '@%')
+        .replaceAll('_', '@_');
+    final rows = await db.query(
+      'notes',
+      where: query.isEmpty ? null : "text LIKE ? ESCAPE '@'",
+      whereArgs: query.isEmpty ? null : ['%$escaped%'],
+      orderBy: oldestFirst
+          ? 'created_at ASC, id ASC'
+          : 'created_at DESC, id DESC',
+    );
     return rows.map(Note.fromMap).toList();
+  }
+
+  @override
+  Future<void> update(int id, String text) async {
+    if (noteValidator(text) != null) throw ArgumentError('Empty note');
+    final db = await database;
+    await db.update(
+      'notes',
+      {'text': text.trim()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<void> delete(int id) async {
+    final db = await database;
+    await db.delete('notes', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> close() async {

@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:practical13/note.dart';
-import 'package:practical13/notes_database.dart';
+import 'package:practical14/note.dart';
+import 'package:practical14/notes_database.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -25,7 +25,7 @@ void main() {
   late Directory folder;
   late NotesDatabase repo;
   setUp(() async {
-    folder = await Directory.systemTemp.createTemp('practical13-test-');
+    folder = await Directory.systemTemp.createTemp('practical14-test-');
     repo = NotesDatabase(
       factory: databaseFactoryFfi,
       file: '${folder.path}/notes.db',
@@ -59,5 +59,40 @@ void main() {
     } finally {
       await again.close();
     }
+  });
+  test(
+    'Update preserves id and creation time, delete selects one id',
+    () async {
+      await repo.add('first');
+      await repo.add('second');
+      final before = await repo.all();
+      await repo.update(before.first.id!, "O'Brien edited");
+      final updated = (await repo.all()).first;
+      expect(updated.id, before.first.id);
+      expect(updated.createdAt, before.first.createdAt);
+      expect(updated.text, "O'Brien edited");
+      await repo.delete(before.first.id!);
+      expect((await repo.all()).single.text, 'first');
+    },
+  );
+  test('LIKE treats quote wildcard and injection input as data', () async {
+    await repo.add("O'Brien 100%_@");
+    await repo.add('other');
+    expect((await repo.all(query: "O'Brien")).length, 1);
+    for (final query in ['%', '_', '@']) {
+      expect((await repo.all(query: query)).length, 1);
+    }
+    expect(await repo.all(query: "' OR 1=1 --"), isEmpty);
+    expect((await repo.all()).length, 2);
+  });
+  test('Sort flag changes order and blank update is rejected', () async {
+    await repo.add('first');
+    await repo.add('second');
+    expect((await repo.all(oldestFirst: true)).map((n) => n.text), [
+      'first',
+      'second',
+    ]);
+    await expectLater(repo.update(1, '   '), throwsArgumentError);
+    expect((await repo.all()).last.text, 'first');
   });
 }

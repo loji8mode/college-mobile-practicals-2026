@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "ua.edu.tfklntu.practical11.practical11"
+    namespace = "com.example.practical11"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "ua.edu.tfklntu.practical11.practical11"
+        applicationId = "com.example.practical11"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

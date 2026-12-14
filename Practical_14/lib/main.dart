@@ -1,334 +1,198 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
-import 'note.dart';
-import 'notes_database.dart';
-import 'sort_settings.dart';
+void main() => runApp(const NativeCapabilitiesApp());
 
-void main() => runApp(const NotesApp());
+typedef CameraCaptureFn = Future<XFile?> Function();
 
-class NotesApp extends StatelessWidget {
-  const NotesApp({super.key, this.store, this.settings});
-  final NotesStore? store;
-  final SortSettings? settings;
+class NativeCapabilitiesApp extends StatelessWidget {
+  const NativeCapabilitiesApp({super.key, this.capturePhoto});
+
+  final CameraCaptureFn? capturePhoto;
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
+    title: 'Нативні можливості платформи',
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+      colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+      useMaterial3: true,
     ),
-    home: NotesPage(
-      store: store ?? NotesDatabase(),
-      settings: settings ?? PreferenceSortSettings(),
-    ),
+    home: NativeHomePage(capturePhoto: capturePhoto),
   );
 }
 
-class NotesPage extends StatefulWidget {
-  const NotesPage({super.key, required this.store, required this.settings});
-  final NotesStore store;
-  final SortSettings settings;
+class NativeHomePage extends StatefulWidget {
+  const NativeHomePage({super.key, this.capturePhoto});
+
+  final CameraCaptureFn? capturePhoto;
+
   @override
-  State<NotesPage> createState() => _NotesPageState();
+  State<NativeHomePage> createState() => _NativeHomePageState();
 }
 
-class _NotesPageState extends State<NotesPage> {
-  final _form = GlobalKey<FormState>();
-  final _text = TextEditingController(), _search = TextEditingController();
-  List<Note>? _notes;
-  bool _busy = false, _oldestFirst = false;
-  String? _error;
-  int _request = 0;
-  @override
-  void initState() {
-    super.initState();
-    _initialize();
-  }
+class _NativeHomePageState extends State<NativeHomePage> {
+  static const _channel = MethodChannel('ua.tfklntu.mobile/native');
+  final ImagePicker _picker = ImagePicker();
 
-  Future<void> _initialize() async {
+  String? _nativeMessage;
+  String? _errorMessage;
+  String? _photoPath;
+  bool _busy = false;
+
+  Future<void> _fetchNativeGreeting() async {
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
     try {
-      final oldest = await widget.settings.load();
+      final result = await _channel.invokeMethod<String>('getNativeGreeting');
       if (!mounted) return;
-      _oldestFirst = oldest;
-    } catch (_) {
-      if (mounted) _message('Не вдалося прочитати налаштування');
-    }
-    await _load();
-  }
-
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  Future<void> _load() async {
-    final request = ++_request;
-    try {
-      final notes = await widget.store.all(
-        query: _search.text,
-        oldestFirst: _oldestFirst,
+      setState(() => _nativeMessage = result ?? 'Порожня відповідь');
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(
+        () =>
+            _errorMessage = 'Помилка нативного виклику: ${e.message ?? e.code}',
       );
-      if (mounted && request == _request) {
-        setState(() {
-          _notes = notes;
-          _error = null;
-        });
-      }
-    } catch (_) {
-      if (mounted && request == _request) {
-        setState(() => _error = 'Не вдалося прочитати нотатки');
-      }
-    }
-  }
-
-  Future<void> _mutate(Future<void> Function() action) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await action();
-      await _load();
-    } catch (_) {
-      if (mounted) _message('Не вдалося зберегти зміни');
+    } on MissingPluginException {
+      if (!mounted) return;
+      setState(
+        () => _errorMessage =
+            'Нативний канал доступний лише на Android/iOS пристрої.',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _add() async {
-    if (_busy || !_form.currentState!.validate()) return;
-    FocusScope.of(context).unfocus();
-    await _mutate(() async {
-      await widget.store.add(_text.text);
-      if (mounted) _text.clear();
+  Future<void> _takePhoto() async {
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
     });
-  }
-
-  Future<void> _edit(Note note) async {
-    final text = await showDialog<String>(
-      context: context,
-      builder: (_) => NoteEditor(text: note.text),
-    );
-    if (text != null && mounted) {
-      await _mutate(() => widget.store.update(note.id!, text));
+    try {
+      final capture =
+          widget.capturePhoto ??
+          () => _picker.pickImage(source: ImageSource.camera, imageQuality: 85);
+      final file = await capture();
+      if (!mounted) return;
+      if (file == null) {
+        setState(() => _errorMessage = 'Зйомку скасовано користувачем.');
+        return;
+      }
+      setState(() => _photoPath = file.path);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _errorMessage =
+            'Не вдалося відкрити камеру (${e.code}): ${e.message ?? "перевірте дозвіл на камеру"}',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = 'Помилка камери: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _delete(Note note) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Видалити нотатку'),
-        content: Text(note.text),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Скасувати'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Видалити'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      await _mutate(() => widget.store.delete(note.id!));
-    }
-  }
-
-  Future<void> _sort() async {
-    final next = !_oldestFirst;
-    await _mutate(() async {
-      await widget.settings.save(next);
-      if (mounted) _oldestFirst = next;
-    });
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _search.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Нотатки SQLite'),
-      actions: [
-        IconButton(
-          tooltip: 'Змінити порядок',
-          onPressed: _busy ? null : _sort,
-          icon: const Icon(Icons.sort),
-        ),
-      ],
+      backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+      title: const Text('Нативні можливості (PR14)'),
     ),
     body: SafeArea(
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Form(
-                key: _form,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextFormField(
-                      key: const ValueKey('note'),
-                      controller: _text,
-                      enabled: !_busy,
-                      minLines: 1,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Текст нотатки',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: noteValidator,
-                    ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: _busy ? null : _add,
-                      child: _busy
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(),
-                            )
-                          : const Text('Додати'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      key: const ValueKey('search'),
-                      controller: _search,
-                      decoration: const InputDecoration(
-                        labelText: 'Пошук нотаток',
-                        prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: (_) => _load(),
+                    const Text(
+                      'MethodChannel (Android Kotlin)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _oldestFirst
-                          ? 'Спочатку давніші'
-                          : 'Спочатку новіші LIFO',
+                      _nativeMessage ??
+                          'Натисніть кнопку для виклику нативного коду',
+                      key: const ValueKey('native-result'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      key: const ValueKey('btn-native'),
+                      onPressed: _busy ? null : _fetchNativeGreeting,
+                      icon: const Icon(Icons.android),
+                      label: const Text('Отримати з нативного коду'),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-          if (_error != null)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: TextButton(
-                  onPressed: _load,
-                  child: Text('${_error!}. Повторити'),
-                ),
-              ),
-            )
-          else if (_notes == null)
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_notes!.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: Text(
-                  _search.text.isEmpty
-                      ? 'Нотаток ще немає'
-                      : 'Нічого не знайдено',
-                ),
-              ),
-            )
-          else
-            SliverList.builder(
-              itemCount: _notes!.length,
-              itemBuilder: (_, index) {
-                final note = _notes![index];
-                return Column(
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ListTile(
-                      title: Text(note.text),
-                      subtitle: Text(displayDate(note.createdAt)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            key: ValueKey('edit_${note.id}'),
-                            tooltip: 'Редагувати',
-                            onPressed: _busy ? null : () => _edit(note),
-                            icon: const Icon(Icons.edit_outlined),
-                          ),
-                          IconButton(
-                            key: ValueKey('delete_${note.id}'),
-                            tooltip: 'Видалити',
-                            onPressed: _busy ? null : () => _delete(note),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                        ],
-                      ),
+                    const Text(
+                      'Камера пристрою (image_picker)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    const Divider(),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('btn-camera'),
+                      onPressed: _busy ? null : _takePhoto,
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: const Text('Зробити фото'),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_photoPath != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.file(
+                          File(_photoPath!),
+                          key: const ValueKey('captured-photo'),
+                          height: 320,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    else
+                      Container(
+                        height: 180,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black12,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text('Фото ще не зроблено'),
+                      ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
-        ],
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                key: const ValueKey('error-text'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
       ),
     ),
-  );
-}
-
-class NoteEditor extends StatefulWidget {
-  const NoteEditor({super.key, required this.text});
-  final String text;
-  @override
-  State<NoteEditor> createState() => _NoteEditorState();
-}
-
-class _NoteEditorState extends State<NoteEditor> {
-  final _form = GlobalKey<FormState>();
-  late final TextEditingController _text;
-  @override
-  void initState() {
-    super.initState();
-    _text = TextEditingController(text: widget.text);
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Редагування нотатки'),
-    content: Form(
-      key: _form,
-      child: TextFormField(
-        key: const ValueKey('edit_text'),
-        controller: _text,
-        autofocus: true,
-        minLines: 1,
-        maxLines: 4,
-        validator: noteValidator,
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Скасувати'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (_form.currentState!.validate()) {
-            Navigator.pop(context, _text.text.trim());
-          }
-        },
-        child: const Text('Зберегти'),
-      ),
-    ],
   );
 }

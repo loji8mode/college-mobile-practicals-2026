@@ -1,9 +1,17 @@
-# Практична № 13 частина 2
+# practical14
 
-Буга Валентин, 32-ІСТ. Окремий practical14.
+A new Flutter project.
 
-SQLite-нотатки: додавання, валідація, LIFO на старті, редагування тексту без зміни дати створення, видалення з підтвердженням. Пошук через параметризований LIKE з буквальними %, _ та @. Дата DD.MM.YYYY HH:mm. SharedPreferencesAsync зберігає вибір ASC/DESC, початково DESC.
+## Getting Started
 
-flutter pub get; dart analyze lib test; flutter test; flutter run; flutter build apk --release.
+This project is a starting point for a Flutter application.
 
-Тести SQL виконуються зі справжнім SQLite через sqflite_common_ffi у тимчасовому файлі. UI-тести незалежно перевіряють валідацію, редагування, скасування/підтвердження видалення, пошук, збереження сортування та малий екран із клавіатурою.
+A few resources to get you started if this is your first Flutter project:
+
+- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
+- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
+- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+
+For help getting started with Flutter development, view the
+[online documentation](https://docs.flutter.dev/), which offers tutorials,
+samples, guidance on mobile development, and a full API reference.

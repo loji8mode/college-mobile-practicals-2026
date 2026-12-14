@@ -1,17 +1,17 @@
-# Практична № 7 — Stateless і Stateful
+# practical08
 
-Пункт LCloud 8, варіант 1. Червоний Container з незалежними шириною й висотою та заокругленням лише верхнього правого кута.
+A new Flutter project.
 
-## Запуск
+## Getting Started
 
-```sh
-flutter pub get
-flutter test
-flutter run
-```
+This project is a starting point for a Flutter application.
 
-Перевірено з Flutter 3.47.9 і Dart 3.13.7. Аналіз: `dart analyze lib test`.
+A few resources to get you started if this is your first Flutter project:
 
-Ширина та висота: 50–260 логічних пікселів, початково 150. Радіус: від 0 до половини меншого розміру, автоматично обмежується при зменшенні ширини або висоти. LabeledSlider — окремий StatelessWidget з value та onChanged; стан належить ConfiguratorPage.
+- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
+- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
+- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
 
-Чотири widget-тести: незалежні розміри й єдиний кут, зменшення допустимого радіуса, справжній drag повзунка, два малі розміри вікна без переповнення.
+For help getting started with Flutter development, view the
+[online documentation](https://docs.flutter.dev/), which offers tutorials,
+samples, guidance on mobile development, and a full API reference.
